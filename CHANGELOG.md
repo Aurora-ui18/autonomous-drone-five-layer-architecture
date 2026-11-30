@@ -4,6 +4,32 @@
 
 ---
 
+## [1.0.2] - 2026-11-30 · 通用层自测与口径修正
+
+### 新增
+- `tests/`：28 项 pytest 单测，零 ROS 依赖，Windows / 无 ROS 环境可直接运行（`python -m pytest tests -q`）
+  - 场地与宏格口径跨模块一致性（`uav_interfaces` 为唯一真相源）
+  - G 题 30 格全覆盖、D 题 80 格蛇形遍历、航点场地内合法性
+  - A\* 合法性 / 最短性 / 禁飞区避开 / 退化输入
+  - 离线兜底禁飞区字面量与真相源逐格比对（从源码 AST 提取）
+
+### 修复
+- `common/path_planner.py`：模块 docstring 的 G 题场地描述与代码相反（写成 40dm×48dm、5 列×6 行、宏格中心坐标），实际为 X 48dm × Y 40dm、6 列 × 5 行、航点取宏格左下角
+- `common/path_planner.py`：`select_farthest_target` 会把不可达目标（A\* 返回空路径）当成最佳目标返回，与自身 docstring 矛盾；改为跳过空路径
+- `common/uav_interfaces.py`：`macro_cell_to_xy_dm` 注释误称返回宏格中心，实际返回左下角
+
+---
+
+## [1.0.1] - 2026-11-29 · 文档口径修正
+
+### 修复
+- `README.md` / `CHANGELOG.md`：2024D 接口数补「4 action」、2023G 补「1 action」，此前只统计 msg / srv
+- `docs/框架设计文档.md` §10.2：明确 `uav_interfaces.py` 的**字段定义**是框架契约，Topic 名需按赛题语义命名，消除与 §10.1 的自相矛盾
+- `docs/architecture.md`：记录层连边改为指向全链路话题节点，避免 mermaid 自包含子图渲染异常
+- `README.md`：五层目录树标注为「历届完整仓库的目录约定」，避免被误读为本仓库结构
+
+---
+
 ## [1.0.0] - 2026-08-30 · 首次开源发布
 
 本仓库以独立开源项目形式发布「自主系统五层解耦架构」的**通用骨架**：

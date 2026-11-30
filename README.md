@@ -34,6 +34,7 @@
 | **感知-定位-决策解耦** | 感知只输出像素偏移量，由决策层按图像时间戳对齐定位历史后换算世界坐标 | 感知层可脱离无人机独立测试 |
 | **PWM 集中管理** | 所有舵机/激光经 `/pwm_ctrl` 由单一执行节点下发 | 避免多节点并发写 PWM 冲突 |
 | **接口集中管理** | 全部 Topic/Service/Action 名、状态枚举、场地常量集中在 `common/uav_interfaces.py` | 消灭魔法字符串，换场景改一处生效 |
+| **通用层可脱离 ROS 验证** | `common/` 不 import `rospy`，`tests/` 用纯 pytest 钉住场地口径与规划合法性 | 分层不只是目录结构：唯一不依赖 ROS 的一层，也是唯一能被单测覆盖的一层 |
 | **赛后可复盘** | rosbag + JSONL 双格式飞行记录 | 离线回放分析每一帧决策依据 |
 
 **实机平台参考**：Orange Pi 5 Pro（ROS Noetic）+ ZMO-M4 飞控（MAVLink）+ FAST-LIO 激光定位 + 下视相机。任何 MAVLink 兼容飞控（Pixhawk 等）均可替换使用。
@@ -171,6 +172,23 @@ rqt_graph                                 # 查看节点拓扑
 
 参数说明见 [`src/uav_mavlink_pkg/config/skeleton_params.yaml`](src/uav_mavlink_pkg/config/skeleton_params.yaml)（顶层 key = 节点名，自动映射到节点私有参数 `~xxx`）。
 
+### 通用层自测（无需 ROS）
+
+公共层（`scripts/common/`）刻意不依赖 `rospy`，因此可以脱离 ROS 直接验证——不需要 ROS、不需要 WSL、不需要真机：
+
+```bash
+pip install pytest          # 仅首次
+python -m pytest tests -q   # 28 passed in 0.05s
+```
+
+测试钉住的是三类容易悄悄改坏的东西：
+
+- **场地与宏格口径**：`uav_interfaces` 是唯一真相源（G 题 X 方向 48dm × Y 方向 40dm、6 列 × 5 行、航点取宏格左下角），`path_planner` 不得另立一套；
+- **规划输出合法性**：G 题 30 格全覆盖、D 题 80 格蛇形遍历，每个航点连同其 8dm / 5dm 宏格都必须完整落在场地内；
+- **A\* 行为**：4 邻域相邻、不穿禁飞区、无障碍时为曼哈顿最短、起止点落在禁飞区时返回空列表；连 `path_planner` 里那份离线兜底的禁飞区字面量，也要与 `uav_interfaces` 逐格一致（从源码 AST 提取比对，防止手抄副本漂移）。
+
+把这几条写成测试的收益不只是防回归：**通用层是五层里唯一能脱离 ROS 独立验证的层**，「零依赖」因此从一句注释变成了一条可执行的契约。
+
 ---
 
 ## 仓库结构
@@ -183,6 +201,10 @@ autonomous-drone-five-layer-architecture/
 │   ├── architecture.md                # mermaid 架构图 / 状态机图 / 消息流图
 │   ├── 框架设计文档.md                 # 架构与数据流详解、状态机设计、接口清单、适配指南
 │   └── 使用说明.md                    # 层职责边界、设计规范 10 问、话题速查、调试命令
+├── tests/                             # 通用层单测（纯 pytest，零 ROS 依赖）
+│   ├── conftest.py                    # sys.path 注入，让测试直接 import common/
+│   ├── test_common_geometry.py        # 场地/宏格口径一致性、G 题 30 格全覆盖
+│   └── test_d_planning.py             # D 题 80 格蛇形、A* 合法性/最短性/禁飞区
 └── src/uav_mavlink_pkg/
     ├── package.xml / CMakeLists.txt
     ├── msg/                           # 12 个自定义消息（UavState、Waypoint、SafetyEvent…）
