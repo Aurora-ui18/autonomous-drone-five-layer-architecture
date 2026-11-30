@@ -198,7 +198,11 @@ class FireTruckCmd(object):
 # ------------------------------------------------------------------------------
 def macro_cell_to_xy_dm(col, row):
     """
-    Macro cell (col, row) -> center coordinate (dm).
+    Macro cell (col, row) -> lower-left corner coordinate (dm).
+
+    The cell occupies [col*8, col*8+8) × [row*8, row*8+8) in the 48dm×40dm
+    G-topic field; the returned point is the corner, NOT the center.
+    Add half a cell (4dm) if a center point is required.
 
     Args:
         col (int): column 0..5.

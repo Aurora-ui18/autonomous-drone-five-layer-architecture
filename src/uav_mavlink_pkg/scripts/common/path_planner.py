@@ -5,24 +5,28 @@
 
 供 global_planner_node 等节点复用。
 
-【G 题场地约定】
-  巡防区域: 40dm × 48dm (4m × 4.8m)
-  宏格划分: 5列(col=0..4) × 6行(row=0..5)，每格 8dm×8dm
+【G 题场地约定】（与 uav_interfaces.G_FIELD_* 保持同一真相源）
+  巡防区域: X 方向 48dm × Y 方向 40dm (4.8m × 4.0m)
+  宏格划分: 6列(col=0..5) × 5行(row=0..4)，每格 8dm×8dm，共 30 格
   起飞点: 左下角区域 (1dm, 1dm) 附近
-  覆盖宽度: 激光笔覆盖 8dm 宽，每扫过一个宏格中心即覆盖该格
+  覆盖宽度: 激光笔覆盖 8dm 宽，恰好等于一个宏格边长
 
-【宏格中心坐标 (dm)】
-  col=0: X=4   col=1: X=12   col=2: X=20   col=3: X=28   col=4: X=36
-  row=0: Y=4   row=1: Y=12   row=2: Y=20   row=3: Y=28   row=4: Y=36   row=5: Y=44
+【航点坐标口径 (dm)】
+  航点取宏格**左下角**，即 x = col*8, y = row*8，与
+  uav_interfaces.macro_cell_to_xy_dm() 完全一致（不是宏格中心）。
+  若某处确实需要宏格中心，请自行加半格：(col*8+4, row*8+4)。
+  x 取值: col=0..5 → 0, 8, 16, 24, 32, 40
+  y 取值: row=0..4 → 0, 8, 16, 24, 32
 
 【蛇形扫描策略】
-  从起飞点飞向首个宏格(col=0,row=0)，沿Y方向蛇形覆盖5列:
-    col=0: row 0→5 (Y递增)
-    col=1: row 5→0 (蛇形折返)
-    col=2: row 0→5
-    col=3: row 5→0
-    col=4: row 0→5
-  总航程约 5×48 = 240dm
+  从起飞点飞向首个宏格(col=0,row=0)，沿 Y 方向蛇形覆盖 6 列:
+    col=0: row 0→4 (Y递增)
+    col=1: row 4→0 (蛇形折返)
+    col=2: row 0→4
+    col=3: row 4→0
+    col=4: row 0→4
+    col=5: row 4→0
+  相邻航点间距恒为 8dm，总航程约 6×40 = 240dm
 
 【对外接口】
   - plan_coverage_route_g: 生成 G 题全覆盖航点序列
@@ -77,8 +81,8 @@ def plan_landing_route_g(takeoff_x_dm=0.0, takeoff_y_dm=0.0):
     从最后一个巡逻点飞回起飞区域上空。
 
     Args:
-        takeoff_x_dm (float): 起飞区域 X 坐标（dm），默认 1.0。
-        takeoff_y_dm (float): 起飞区域 Y 坐标（dm），默认 1.0。
+        takeoff_x_dm (float): 起飞区域 X 坐标（dm），默认 0.0。
+        takeoff_y_dm (float): 起飞区域 Y 坐标（dm），默认 0.0。
 
     Returns:
         list: [(x_dm, y_dm, z_dm, cell_id)]
@@ -111,7 +115,8 @@ def validate_coverage_route(route):
     if extra:
         problems.append("多余宏格: {}".format(sorted(extra)))
 
-    # 检查相邻航点距离（蛇形折返时 col 切换跳跃约 20dm 是正常的）
+    # 防御性检查：正常蛇形路径相邻航点恒距 8dm，出现更大跳跃说明
+    # 中间漏格或宏格编号错位（该阈值保留为回归护栏）。
     for i in range(1, len(route)):
         x1, y1 = route[i-1][0], route[i-1][1]
         x2, y2 = route[i][0], route[i][1]
@@ -275,7 +280,9 @@ def select_farthest_target(targets, exit_cell):
     for t in targets:
         start = (t[0], t[1])
         path = plan_a_star_route(start, exit_cell, avoid_no_fly=True)
-        if len(path) > best_len:
+        # 路径为空表示不可达（如目标格落在禁飞区），必须跳过；
+        # 否则 len([]) == 0 > -1 会把不可达目标当成「最佳目标」返回。
+        if path and len(path) > best_len:
             best_len = len(path)
             best = t
             best_path = path
