@@ -48,7 +48,7 @@ flowchart TB
 
     Localization -. "直接订阅（旁路）" .-> SS
     SS -. "SafetyEvent(CRITICAL) → 状态机转紧急降落" .-> SM
-    REC -. "订阅全链路话题" .-> Cross
+    REC -. "订阅全链路话题（只读）" .-> TOPIC["全链路 ROS Topic<br>rosbag 录包 + JSONL 事件流"]
 ```
 
 **关键约束**：层间只经 ROS Topic/Service 通信；只有决策层能发飞行指令；感知层永不直接控制硬件。
